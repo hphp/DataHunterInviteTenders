@@ -28,6 +28,7 @@
   <section class="card">
     <h2>结构化表格</h2>
     <button type="button" id="loadTbl">加载 / 刷新表格</button>
+    <p id="tbl-hint" class="muted hidden" style="margin-top:0.75rem"></p>
     <div class="table-wrap">
       <table id="tbl" class="data-tbl hidden"></table>
     </div>
@@ -57,28 +58,62 @@
     function escapeAttr(s) {
       return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
+    /** title 内换行会破坏 HTML 属性，需压平后再 escape */
+    function titleAttr(s) {
+      const flat = String(s).replace(/\s+/g, ' ').trim().slice(0, 4000);
+      return escapeAttr(flat);
+    }
+    const clampCols = new Set(['资质要求', '项目目标', '难点', '所需资料', '场景']);
     function cellHtml(c, r) {
       if (c === '链接') {
         const u = r['链接'];
         return '<td class="col-link"><a href="' + escapeAttr(u) + '" target="_blank" rel="noopener">打开</a></td>';
       }
-      return '<td>' + escapeHtml(String(r[c] ?? '')) + '</td>';
+      if (c === '预算金额') {
+        return '<td class="col-budget">' + escapeHtml(String(r[c] ?? '')) + '</td>';
+      }
+      const raw = String(r[c] ?? '');
+      if (clampCols.has(c) && raw.length > 0) {
+        return '<td class="td-clamp"><div class="cell-clamp" title="' + titleAttr(raw) + '">' + escapeHtml(raw) + '</div></td>';
+      }
+      return '<td>' + escapeHtml(raw) + '</td>';
     }
 
     async function loadTable() {
+      const hint = document.getElementById('tbl-hint');
       const tableLimit = slug === 'all-tenders' ? 200 : 80;
-      const res = await fetch('/api/domains/' + encodeURIComponent(slug) + '/tenders?limit=' + tableLimit);
-      const data = await res.json();
-      if (!data.rows || !data.rows.length) {
+      try {
+        const res = await fetch('/api/domains/' + encodeURIComponent(slug) + '/tenders?limit=' + tableLimit);
+        const data = await res.json();
+        if (!data.rows || !data.rows.length) {
+          tbl.classList.add('hidden');
+          tbl.innerHTML = '';
+          if (hint) {
+            let msg = '当前库内无匹配本领域的记录。可先全站采集 / 关键词入库后再试，或点「加载 / 刷新」。';
+            const m = data.meta;
+            if (m && typeof m.matched_total === 'number') {
+              msg += ' （本次扫描近期入库约 ' + m.scan_pool + ' 条，关键词命中 ' + m.matched_total + ' 条）';
+            }
+            if (m && m.note) msg += ' ' + m.note;
+            hint.textContent = msg;
+            hint.classList.remove('hidden');
+          }
+          return;
+        }
+        if (hint) hint.classList.add('hidden');
+        const cols = Object.keys(data.rows[0]);
+        const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : c === '预算金额' ? ' class="col-budget"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
+        const tbody = '<tbody>' + data.rows.map(r => '<tr>' + cols.map(c => cellHtml(c, r)).join('') + '</tr>').join('') + '</tbody>';
+        tbl.innerHTML = thead + tbody;
+        tbl.classList.remove('hidden');
+      } catch (e) {
         tbl.classList.add('hidden');
         tbl.innerHTML = '';
-        return;
+        if (hint) {
+          hint.textContent = '表格加载失败：' + (e && e.message ? e.message : String(e));
+          hint.classList.remove('hidden');
+        }
       }
-      const cols = Object.keys(data.rows[0]);
-      const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
-      const tbody = '<tbody>' + data.rows.map(r => '<tr>' + cols.map(c => cellHtml(c, r)).join('') + '</tr>').join('') + '</tbody>';
-      tbl.innerHTML = thead + tbody;
-      tbl.classList.remove('hidden');
     }
     document.getElementById('loadTbl').addEventListener('click', loadTable);
     loadTable();

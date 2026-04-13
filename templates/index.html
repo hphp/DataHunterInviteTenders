@@ -57,7 +57,7 @@
         return;
       }
       const cols = Object.keys(data.rows[0]);
-      const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
+      const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : c === '预算金额' ? ' class="col-budget"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
       const tbody = '<tbody>' + data.rows.map(r => '<tr>' + cols.map(c => cellHtml(c, r)).join('') + '</tr>').join('') + '</tbody>';
       tbl.innerHTML = thead + tbody;
       tbl.classList.remove('hidden');
@@ -72,6 +72,9 @@
       if (c === '链接') {
         const u = r['链接'];
         return '<td class="col-link"><a href="' + escapeAttr(u) + '" target="_blank" rel="noopener">打开</a></td>';
+      }
+      if (c === '预算金额') {
+        return '<td class="col-budget">' + escapeHtml(String(r[c] ?? '')) + '</td>';
       }
       return '<td>' + escapeHtml(String(r[c] ?? '')) + '</td>';
     }

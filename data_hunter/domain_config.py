@@ -38,3 +38,26 @@ def match_domain_entry(text: str, domain: dict[str, Any]) -> bool:
                 return False
         return True
     return match_domain(text, list(domain.get("keywords") or []))
+
+
+def match_first_keyword_group(text: str, domain: dict[str, Any]) -> bool:
+    """仅判断 keyword_groups 的第一组是否命中（用于先标题、再拉正文补充匹配）。"""
+    groups = domain.get("keyword_groups")
+    if not groups or not isinstance(groups, list) or not groups[0]:
+        return False
+    t = text.lower()
+    grp = groups[0]
+    return any(kw and str(kw).lower() in t for kw in grp)
+
+
+def tender_match_blob(
+    title: str,
+    summary: str | None,
+    raw_snippet: str | None,
+    detail_text: str | None = None,
+    detail_max: int = 0,
+) -> str:
+    parts = [title or "", summary or "", raw_snippet or ""]
+    if detail_max > 0 and detail_text:
+        parts.append(detail_text[:detail_max])
+    return " ".join(parts)

@@ -80,10 +80,31 @@ table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 th, td { border: 1px solid var(--border); padding: 0.5rem 0.6rem; vertical-align: top; word-wrap: break-word; }
 th { background: #121820; text-align: left; white-space: nowrap; }
 th.col-link, td.col-link { width: 3.5rem; max-width: 4.5rem; text-align: center; white-space: nowrap; overflow: hidden; }
+th.col-budget, td.col-budget {
+  min-width: 5.5rem;
+  max-width: 11rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #8fd4a8;
+  font-weight: 500;
+}
 td.col-link a { color: var(--accent); text-decoration: none; font-weight: 600; }
 td.col-link a:hover { text-decoration: underline; }
 tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
 .hidden { display: none; }
+
+/* 领域表格长文本：line-clamp 必须在 td 内层元素上，勿改 td 的 display，否则整表可能不渲染 */
+td.td-clamp {
+  max-width: 14rem;
+  vertical-align: top;
+}
+td.td-clamp .cell-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
 
 .feed { display: flex; flex-direction: column; gap: 0.5rem; max-height: 320px; overflow-y: auto; }
 .feed-item {

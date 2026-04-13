@@ -20,8 +20,42 @@ logger = logging.getLogger(__name__)
 MAX_CHARS = 16000
 
 
+def _kv_lines_from_html_tables(soup: BeautifulSoup) -> str:
+    """从政采等页面表格行抽取「公告概要」类键值对，便于后续规则识别预算/地点等。"""
+    lines: list[str] = []
+    keys_hint = (
+        "预算",
+        "金额",
+        "限价",
+        "投资",
+        "概算",
+        "行政区域",
+        "采购人",
+        "开标",
+        "获取招标",
+        "项目编号",
+        "采购方式",
+        "最高限价",
+        "品目",
+        "公告时间",
+        "合同履行",
+    )
+    for tr in soup.find_all("tr"):
+        cells = tr.find_all(["td", "th"])
+        if len(cells) < 2:
+            continue
+        k = cells[0].get_text(" ", strip=True)
+        v = cells[1].get_text(" ", strip=True)
+        if not k or not v or len(k) > 80:
+            continue
+        if any(h in k for h in keys_hint):
+            lines.append(f"{k}：{v}")
+    return "\n".join(lines[:35])
+
+
 def html_to_plaintext(html: str) -> str:
     soup = BeautifulSoup(html, "lxml")
+    prefix = _kv_lines_from_html_tables(soup)
     for tag in soup(["script", "style", "noscript", "iframe", "svg"]):
         tag.decompose()
     main = (
@@ -36,6 +70,8 @@ def html_to_plaintext(html: str) -> str:
         main = soup
     text = main.get_text("\n", strip=True)
     text = re.sub(r"\n{3,}", "\n\n", text)
+    if prefix:
+        text = prefix + "\n\n" + text
     return text[:MAX_CHARS]
 
 

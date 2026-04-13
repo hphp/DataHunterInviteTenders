@@ -42,6 +42,15 @@ class TenderRecord(Base):
     detail_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     extracted: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # 与 extracted JSON 同步的列，便于查询与确保资金/场景/难点等落库（爬虫+规则+LLM 合并后写入）
+    st_subject: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_budget: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_goal: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_scene: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_difficulty: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_qualification: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_timeline: Mapped[str | None] = mapped_column(Text, nullable=True)
+    st_materials: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -70,6 +79,18 @@ def _migrate_tenders_sqlite(sync_conn) -> None:
     cols = [row[1] for row in r.fetchall()]
     if "detail_text" not in cols:
         sync_conn.execute(text("ALTER TABLE tenders ADD COLUMN detail_text TEXT"))
+    for name in (
+        "st_subject",
+        "st_budget",
+        "st_goal",
+        "st_scene",
+        "st_difficulty",
+        "st_qualification",
+        "st_timeline",
+        "st_materials",
+    ):
+        if name not in cols:
+            sync_conn.execute(text(f"ALTER TABLE tenders ADD COLUMN {name} TEXT"))
 
 
 async def init_db() -> None:

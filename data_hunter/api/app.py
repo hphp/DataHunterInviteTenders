@@ -19,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from data_hunter.catalog_loader import load_provincial_zfcg_catalog
 from data_hunter.config import (
     CRAWL_INTERVAL_MINUTES,
+    DOMAIN_DETAIL_HYBRID_CAP,
+    DOMAIN_MATCH_SCAN_LIMIT,
+    DOMAIN_TENDER_ENRICH_CAP,
     NIGHT_CRON_HOURS,
     NIGHT_CRON_MINUTE,
     NIGHT_JOB_ENABLED,
@@ -28,10 +31,22 @@ from data_hunter.config import (
 )
 from data_hunter.crawler.manager import CrawlManager
 from data_hunter.database import SessionLocal, SiteRecord, TenderRecord, get_session, init_db
-from data_hunter.domain_config import load_domains, match_domain_entry
+from data_hunter.domain_config import (
+    load_domains,
+    match_domain_entry,
+    match_first_keyword_group,
+    tender_match_blob,
+)
 from data_hunter.spot_check import load_spot_checks, url_match_variants
 from data_hunter.extract.detail_fetch import ensure_tender_detail
-from data_hunter.extract.structured import extract_tender_fields, extracted_incomplete, row_to_table_row, sort_rows_by_budget_desc
+from data_hunter.extract.structured import (
+    extract_tender_fields,
+    extracted_incomplete,
+    refine_tender_budget_if_missing,
+    row_to_table_row,
+    sort_rows_by_budget_desc,
+    sync_structured_columns_to_tender,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +167,10 @@ async def api_query(body: QueryBody, session: AsyncSession = Depends(db_session)
                 t.title, t.summary, t.raw_snippet, detail_text=t.detail_text
             )
             session.add(t)
-        table.append(row_to_table_row(t.id, t.title, t.url, t.extracted))
+        sync_structured_columns_to_tender(t, t.extracted)
+        if refine_tender_budget_if_missing(t):
+            session.add(t)
+        table.append(row_to_table_row(t.id, t.title, t.url, t.extracted, tender=t))
     await session.commit()
     table = sort_rows_by_budget_desc(table)
     return {"query": q, "count": len(table), "columns": list(table[0].keys()) if table else [], "rows": table}
@@ -220,18 +238,37 @@ async def api_domain_tenders(
     d = next((x for x in domains if x.get("slug") == slug), None)
     if not d:
         raise HTTPException(404, "unknown domain")
+    matched_total_for_meta = 0
     if d.get("match_all"):
         pool = min(max(limit * 4, 80), 600)
         stmt = select(TenderRecord).order_by(TenderRecord.created_at.desc()).limit(pool)
         matched = list((await session.execute(stmt)).scalars().all())
     else:
-        stmt = select(TenderRecord).order_by(TenderRecord.created_at.desc()).limit(2000)
+        stmt = select(TenderRecord).order_by(TenderRecord.created_at.desc()).limit(DOMAIN_MATCH_SCAN_LIMIT)
         all_rows = (await session.execute(stmt)).scalars().all()
-        matched = []
+        matched: list[TenderRecord] = []
+        hybrid = bool(d.get("match_fetch_detail_if_group1"))
+        detail_attempts = 0
         for t in all_rows:
-            blob = f"{t.title} {t.summary or ''} {t.raw_snippet or ''}"
+            blob = tender_match_blob(t.title, t.summary, t.raw_snippet)
             if match_domain_entry(blob, d):
                 matched.append(t)
+                continue
+            if (
+                hybrid
+                and detail_attempts < DOMAIN_DETAIL_HYBRID_CAP
+                and match_first_keyword_group(blob, d)
+            ):
+                detail_attempts += 1
+                await ensure_tender_detail(t)
+                blob2 = tender_match_blob(
+                    t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
+                )
+                if match_domain_entry(blob2, d):
+                    matched.append(t)
+        matched_total_for_meta = len(matched)
+        if len(matched) > DOMAIN_TENDER_ENRICH_CAP:
+            matched = matched[:DOMAIN_TENDER_ENRICH_CAP]
     out: list[dict[str, Any]] = []
     for t in matched:
         had_detail = bool(t.detail_text)
@@ -243,10 +280,24 @@ async def api_domain_tenders(
                 t.title, t.summary, t.raw_snippet, detail_text=t.detail_text
             )
             session.add(t)
-        out.append(row_to_table_row(t.id, t.title, t.url, t.extracted))
+        sync_structured_columns_to_tender(t, t.extracted)
+        if refine_tender_budget_if_missing(t):
+            session.add(t)
+        out.append(row_to_table_row(t.id, t.title, t.url, t.extracted, tender=t))
     await session.commit()
     out = sort_rows_by_budget_desc(out)[:limit]
-    return {"domain": d.get("name"), "slug": slug, "count": len(out), "rows": out}
+    meta: dict[str, Any] = {}
+    if not d.get("match_all"):
+        meta = {
+            "scan_pool": DOMAIN_MATCH_SCAN_LIMIT,
+            "matched_total": matched_total_for_meta,
+            "processed_for_extract": len(matched),
+        }
+        if not out:
+            meta["note"] = (
+                "若为 0 表示近期入库记录中无符合组间 AND 的条目；可先全站采集或关键词入库后再试。"
+            )
+    return {"domain": d.get("name"), "slug": slug, "count": len(out), "rows": out, "meta": meta}
 
 
 @app.post("/api/admin/crawl")
@@ -299,13 +350,30 @@ async def stream_domain(slug: str):
 
     async def gen():
         seen: set[int] = set()
+        hybrid = bool(d.get("match_fetch_detail_if_group1"))
         while True:
             async with SessionLocal() as session:
-                stmt = select(TenderRecord).order_by(TenderRecord.id.desc()).limit(80)
+                stmt = select(TenderRecord).order_by(TenderRecord.id.desc()).limit(400)
                 rows = (await session.execute(stmt)).scalars().all()
+                detail_attempts = 0
                 for t in reversed(rows):
-                    blob = f"{t.title} {t.summary or ''} {t.raw_snippet or ''}"
-                    if t.id not in seen and match_domain_entry(blob, d):
+                    blob = tender_match_blob(t.title, t.summary, t.raw_snippet)
+                    ok = match_domain_entry(blob, d)
+                    if (
+                        not ok
+                        and hybrid
+                        and detail_attempts < 30
+                        and match_first_keyword_group(blob, d)
+                    ):
+                        detail_attempts += 1
+                        await ensure_tender_detail(t)
+                        if t.detail_text:
+                            session.add(t)
+                        blob = tender_match_blob(
+                            t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
+                        )
+                        ok = match_domain_entry(blob, d)
+                    if t.id not in seen and ok:
                         seen.add(t.id)
                         payload = {
                             "id": t.id,
@@ -314,6 +382,7 @@ async def stream_domain(slug: str):
                             "created_at": t.created_at.isoformat() if t.created_at else None,
                         }
                         yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                await session.commit()
             await asyncio.sleep(8)
 
     return StreamingResponse(gen(), media_type="text/event-stream")

@@ -16,6 +16,20 @@ OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
 EXTRACT_MODEL = os.environ.get("EXTRACT_MODEL", "gpt-4o-mini")
 
+# 抽取用 LLM：auto 时优先 Minimax（OpenClaw auth 文件）→ OpenAI → openclaw CLI
+EXTRACT_LLM_BACKEND = os.environ.get("EXTRACT_LLM_BACKEND", "auto").strip().lower()
+MINIMAX_API_KEY = os.environ.get("MINIMAX_API_KEY", "").strip()
+EXTRACT_MINIMAX_MODEL = os.environ.get("EXTRACT_MINIMAX_MODEL", "MiniMax-M2.5")
+MINIMAX_API_URL = os.environ.get("MINIMAX_API_URL", "https://api.minimax.io/anthropic/v1/messages")
+OPENCLAW_AUTH_PROFILES = Path(
+    os.environ.get(
+        "OPENCLAW_AUTH_PROFILES",
+        str(Path.home() / ".openclaw/agents/main/agent/auth-profiles.json"),
+    )
+)
+OPENCLAW_AGENT = os.environ.get("OPENCLAW_AGENT", "main")
+EXTRACT_OPENCLAW_TIMEOUT = float(os.environ.get("EXTRACT_OPENCLAW_TIMEOUT", "120"))
+
 CRAWL_INTERVAL_MINUTES = int(os.environ.get("CRAWL_INTERVAL_MINUTES", "60"))
 CRAWL_DELAY_SECONDS = float(os.environ.get("CRAWL_DELAY_SECONDS", "1.5"))
 SEARCH_INGEST_INTERVAL_MINUTES = int(os.environ.get("SEARCH_INGEST_INTERVAL_MINUTES", "360"))
@@ -32,3 +46,8 @@ USER_AGENT = os.environ.get(
     "HTTP_USER_AGENT",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
 )
+
+# 领域匹配：扫描最近 N 条；单次 API 最多深度处理（详情+抽取）条数，避免超时导致页面无表
+DOMAIN_MATCH_SCAN_LIMIT = int(os.environ.get("DOMAIN_MATCH_SCAN_LIMIT", "12000"))
+DOMAIN_TENDER_ENRICH_CAP = int(os.environ.get("DOMAIN_TENDER_ENRICH_CAP", "80"))
+DOMAIN_DETAIL_HYBRID_CAP = int(os.environ.get("DOMAIN_DETAIL_HYBRID_CAP", "120"))

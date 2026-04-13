@@ -1,0 +1,12 @@
+# 运行时数据（SQLite 等），勿提交
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.DS_Store

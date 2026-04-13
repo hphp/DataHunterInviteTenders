@@ -1,0 +1,46 @@
+# 政采网 bxsearch 关键词检索入库（境外/云主机 IP 常被「频繁访问」或 5xx，请拉大间隔与重试；见 url 参数）
+bxsearch:
+  enabled: true
+  virtual_site_id: ccgp-bxsearch
+  # 与浏览器检索一致：searchtype=2、timeType=2、日期区间 YYYY:MM:DD
+  url:
+    searchtype: 2
+    time_type: 2
+    days_back: 7
+  max_retries: 5
+  retry_backoff_base_seconds: 30
+  request_timeout_seconds: 60
+  max_pages_per_query: 2
+  delay_seconds: 20
+  queries:
+    - 智慧农业
+    - 农业 智能化
+    - 具身智能
+    - 机器人
+    - 医疗机器人
+    - 医院 信息化
+    - 医院 设备
+    - 公安 信息化
+    - 警用 无人机
+    - 数字孪生
+    - 实景三维
+
+# 夜间任务专用：在「白天 queries」基础上追加一批（去重），偏重农业具身 / 医疗 / 公安
+night:
+  enabled: true
+  max_pages_per_query: 3
+  delay_seconds: 15
+  extra_queries:
+    - 农业 机器人
+    - 农机 智能
+    - 无人农场
+    - 具身 智能
+    - 手术机器人
+    - 医院 机器人
+    - 医疗 人工智能
+    - 康复 机器人
+    - 公安 机器人
+    - 警务 智能化
+    - 警用 机器人
+    - 巡逻 机器人
+    - 排爆 机器人

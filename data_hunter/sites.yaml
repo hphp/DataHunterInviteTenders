@@ -1,0 +1,55 @@
+# 站点清单（联网检索摘要 + 已接适配器）
+# — 国家级：中国政府采购网 https://www.ccgp.gov.cn
+# — 国家级：中国招标投标公共服务平台 http://www.cebpubservice.cn（公告多为动态/子域，需单独对接 API 或 Playwright）
+# — 省级：各省政府采购网 / 公共资源交易中心（结构各异，按省在 YAML 里用 generic_list 配选择器）
+# — 医院：多数在「官网-通知/招标」或属地政府采购网同步；下列为已写死解析器的示例
+#
+# 合规：请遵守各站服务条款与 robots，控制频率；本工具默认单页列表、礼貌 UA。
+#
+sites:
+  - id: ccgp-bxsearch
+    name: 中国政府采购网·关键词检索入库（由 keyword_search 任务写入）
+    base_url: "https://www.ccgp.gov.cn"
+    adapter: noop
+    enabled: false
+
+  - id: ccgp-cggg
+    name: 中国政府采购网 · 采购公告总栏
+    base_url: "https://www.ccgp.gov.cn"
+    adapter: ccgp_list
+    enabled: true
+    list_url: "https://www.ccgp.gov.cn/cggg/"
+
+  - id: ccgp-zy-gkzb
+    name: 中国政府采购网 · 中央 · 公开招标公告
+    base_url: "https://www.ccgp.gov.cn"
+    adapter: ccgp_list
+    enabled: true
+    list_url: "https://www.ccgp.gov.cn/cggg/zygg/gkzb/"
+
+  - id: wchscu-tender
+    name: 四川大学华西医院 · 招标通知
+    base_url: "https://www.wchscu.cn"
+    adapter: fractal_tender
+    enabled: true
+    list_url: "https://www.wchscu.cn/public/notice/tender.html"
+
+  - id: pumch-notice-zb
+    name: 北京协和医院 · 医院公告（仅含招标/采购相关关键词）
+    base_url: "https://www.pumch.cn"
+    adapter: pumch_notice
+    enabled: true
+    list_url: "https://www.pumch.cn/notice.html"
+
+  - id: demo-mock
+    name: 演示数据源（可选）
+    base_url: "https://example.com"
+    adapter: mock_demo
+    enabled: false
+    list_url: "https://example.com/list"
+    selectors:
+      list_container: ".items"
+      item: "article"
+      title: "h2 a"
+      link: "h2 a"
+      date: "time"

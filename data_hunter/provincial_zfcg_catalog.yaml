@@ -1,0 +1,277 @@
+# 中国省级行政区与政府采购信息发布渠道（联网整理，供数据猎手引用）
+# 统计口径：中华人民共和国共有 34 个省级行政区 = 23 省 + 5 自治区 + 4 直辖市 + 2 特别行政区。
+# 其中：大陆 31 个省级单位普遍对应财政部体系下的「中国政府采购网」省级分网（域名多为 www.ccgp-<拼音>.gov.cn）；
+# 香港、澳门为特别行政区，政府采购制度与大陆不同；台湾省在法律地位上为省级行政区，但采购信息发布体系与大陆「ccgp 分网」不互通。
+#
+# 下列「主入口」为各省（区、市）政府采购分网惯用官网根地址，具体公告路径可能随系统升级调整，以网站当期为准。
+# 国家级汇总：中国政府采购网 https://www.ccgp.gov.cn/ ；全国公共资源交易平台 https://www.ggzy.gov.cn/
+#
+meta:
+  total_provincial_level_units: 34
+  mainland_ccgp_style_units: 31
+  special_notes:
+    - "山西省域域名中的 shanxi 指「山西」；陕西省为 ccgp-shaanxi（双写 a，避免与山西混淆）"
+    - "西藏自治区常用 ccgp-xizang；新疆为 ccgp-xinjiang"
+    - "内蒙古为 ccgp-neimenggu"
+
+units:
+  # —— 4 直辖市 ——
+  - id: BJ
+    name: 北京市
+    type: 直辖市
+    ccgp_slug: beijing
+    procurement_portal: "https://www.ccgp-beijing.gov.cn/"
+    region_code: "110000"
+
+  - id: TJ
+    name: 天津市
+    type: 直辖市
+    ccgp_slug: tianjin
+    procurement_portal: "https://www.ccgp-tianjin.gov.cn/"
+    region_code: "120000"
+
+  - id: SH
+    name: 上海市
+    type: 直辖市
+    ccgp_slug: shanghai
+    procurement_portal: "https://www.ccgp-shanghai.gov.cn/"
+    region_code: "310000"
+
+  - id: CQ
+    name: 重庆市
+    type: 直辖市
+    ccgp_slug: chongqing
+    procurement_portal: "https://www.ccgp-chongqing.gov.cn/"
+    region_code: "500000"
+
+  # —— 22 省（不含台湾省单独法域说明）——
+  - id: HE
+    name: 河北省
+    type: 省
+    ccgp_slug: hebei
+    procurement_portal: "https://www.ccgp-hebei.gov.cn/"
+    region_code: "130000"
+
+  - id: SX
+    name: 山西省
+    type: 省
+    ccgp_slug: shanxi
+    procurement_portal: "https://www.ccgp-shanxi.gov.cn/"
+    region_code: "140000"
+
+  - id: LN
+    name: 辽宁省
+    type: 省
+    ccgp_slug: liaoning
+    procurement_portal: "https://www.ccgp-liaoning.gov.cn/"
+    region_code: "210000"
+
+  - id: JL
+    name: 吉林省
+    type: 省
+    ccgp_slug: jilin
+    procurement_portal: "https://www.ccgp-jilin.gov.cn/"
+    region_code: "220000"
+
+  - id: HL
+    name: 黑龙江省
+    type: 省
+    ccgp_slug: heilongjiang
+    procurement_portal: "https://www.ccgp-heilongjiang.gov.cn/"
+    region_code: "230000"
+
+  - id: JS
+    name: 江苏省
+    type: 省
+    ccgp_slug: jiangsu
+    procurement_portal: "https://www.ccgp-jiangsu.gov.cn/"
+    region_code: "320000"
+
+  - id: ZJ
+    name: 浙江省
+    type: 省
+    ccgp_slug: zhejiang
+    procurement_portal: "https://www.ccgp-zhejiang.gov.cn/"
+    region_code: "330000"
+
+  - id: AH
+    name: 安徽省
+    type: 省
+    ccgp_slug: anhui
+    procurement_portal: "https://www.ccgp-anhui.gov.cn/"
+    region_code: "340000"
+
+  - id: FJ
+    name: 福建省
+    type: 省
+    ccgp_slug: fujian
+    procurement_portal: "https://www.ccgp-fujian.gov.cn/"
+    region_code: "350000"
+
+  - id: JX
+    name: 江西省
+    type: 省
+    ccgp_slug: jiangxi
+    procurement_portal: "https://www.ccgp-jiangxi.gov.cn/"
+    region_code: "360000"
+
+  - id: SD
+    name: 山东省
+    type: 省
+    ccgp_slug: shandong
+    procurement_portal: "https://www.ccgp-shandong.gov.cn/"
+    region_code: "370000"
+
+  - id: HA
+    name: 河南省
+    type: 省
+    ccgp_slug: henan
+    procurement_portal: "https://www.ccgp-henan.gov.cn/"
+    region_code: "410000"
+
+  - id: HB
+    name: 湖北省
+    type: 省
+    ccgp_slug: hubei
+    procurement_portal: "https://www.ccgp-hubei.gov.cn/"
+    region_code: "420000"
+
+  - id: HN
+    name: 湖南省
+    type: 省
+    ccgp_slug: hunan
+    procurement_portal: "https://www.ccgp-hunan.gov.cn/"
+    region_code: "430000"
+
+  - id: GD
+    name: 广东省
+    type: 省
+    ccgp_slug: guangdong
+    procurement_portal: "https://www.ccgp-guangdong.gov.cn/"
+    region_code: "440000"
+
+  - id: HI
+    name: 海南省
+    type: 省
+    ccgp_slug: hainan
+    procurement_portal: "https://www.ccgp-hainan.gov.cn/"
+    region_code: "460000"
+
+  - id: SC
+    name: 四川省
+    type: 省
+    ccgp_slug: sichuan
+    procurement_portal: "https://www.ccgp-sichuan.gov.cn/"
+    region_code: "510000"
+
+  - id: GZ
+    name: 贵州省
+    type: 省
+    ccgp_slug: guizhou
+    procurement_portal: "https://www.ccgp-guizhou.gov.cn/"
+    region_code: "520000"
+
+  - id: YN
+    name: 云南省
+    type: 省
+    ccgp_slug: yunnan
+    procurement_portal: "https://www.ccgp-yunnan.gov.cn/"
+    region_code: "530000"
+
+  - id: SN
+    name: 陕西省
+    type: 省
+    ccgp_slug: shaanxi
+    procurement_portal: "https://www.ccgp-shaanxi.gov.cn/"
+    region_code: "610000"
+
+  - id: GS
+    name: 甘肃省
+    type: 省
+    ccgp_slug: gansu
+    procurement_portal: "https://www.ccgp-gansu.gov.cn/"
+    region_code: "620000"
+
+  - id: QH
+    name: 青海省
+    type: 省
+    ccgp_slug: qinghai
+    procurement_portal: "https://www.ccgp-qinghai.gov.cn/"
+    region_code: "630000"
+
+  - id: TW
+    name: 台湾省
+    type: 省
+    ccgp_slug: null
+    procurement_portal: null
+    region_code: "710000"
+    notes: "台湾地区的政府采购/招标信息发布使用当地主管机关体系，与大陆 ccgp 分网不属同一套网站；查询请使用台湾地区官方或行业指定平台。"
+
+  # —— 5 自治区 ——
+  - id: NM
+    name: 内蒙古自治区
+    type: 自治区
+    ccgp_slug: neimenggu
+    procurement_portal: "https://www.ccgp-neimenggu.gov.cn/"
+    region_code: "150000"
+
+  - id: GX
+    name: 广西壮族自治区
+    type: 自治区
+    ccgp_slug: guangxi
+    procurement_portal: "https://www.ccgp-guangxi.gov.cn/"
+    region_code: "450000"
+
+  - id: XZ
+    name: 西藏自治区
+    type: 自治区
+    ccgp_slug: xizang
+    procurement_portal: "https://www.ccgp-xizang.gov.cn/"
+    region_code: "540000"
+
+  - id: NX
+    name: 宁夏回族自治区
+    type: 自治区
+    ccgp_slug: ningxia
+    procurement_portal: "https://www.ccgp-ningxia.gov.cn/"
+    region_code: "640000"
+
+  - id: XJ
+    name: 新疆维吾尔自治区
+    type: 自治区
+    ccgp_slug: xinjiang
+    procurement_portal: "https://www.ccgp-xinjiang.gov.cn/"
+    region_code: "650000"
+    notes: "部分项目信息亦通过新疆生产建设兵团相关平台发布，需另行关注兵团采购栏目。"
+
+  # —— 2 特别行政区（非大陆 ccgp 体系）——
+  - id: HK
+    name: 香港特别行政区
+    type: 特别行政区
+    ccgp_slug: null
+    procurement_portal: null
+    region_code: "810000"
+    procurement_info:
+      summary: "香港政府采购由特区政府相关政策与电子采购系统管理，与大陆「中国政府采购网」体系不同。"
+      reference_urls:
+        - "https://www.gov.hk/tc/theme/eprocurement/"
+        - "https://www.gov.hk/eprocurement"
+
+  - id: MO
+    name: 澳门特别行政区
+    type: 特别行政区
+    ccgp_slug: null
+    procurement_portal: null
+    region_code: "820000"
+    procurement_info:
+      summary: "澳门公共采购适用本地法律制度，与大陆 ccgp 分网不同。"
+      reference_urls:
+        - "https://www.gov.mo/zh-hant/government/public-procurement/"
+
+national_platforms:
+  - name: 中国政府采购网（中央）
+    url: "https://www.ccgp.gov.cn/"
+  - name: 全国公共资源交易平台
+    url: "https://www.ggzy.gov.cn/"
+  - name: 中国招标投标公共服务平台
+    url: "http://www.cebpubservice.cn/"

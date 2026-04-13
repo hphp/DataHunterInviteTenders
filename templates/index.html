@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数据猎手 · 招标聚合</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="top">
+    <h1>数据猎手</h1>
+    <p class="muted">稳定采集公开招标站点，一次检索输出结构化表格（标的、预算金额、目标、场景、难点、资质、时间点、资料）。</p>
+  </header>
+
+  <section class="card">
+    <h2>关键领域看板（实时）</h2>
+    <ul class="domain-links">
+      {% for d in domains %}
+      <li><a href="/domain/{{ d.slug }}">{{ d.name }}</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>一次 Query</h2>
+    <form id="qform" class="row">
+      <input type="text" id="q" name="q" placeholder="输入关键词，例如：智慧农业、具身智能、实景三维" required />
+      <button type="submit">检索并生成表格</button>
+    </form>
+    <div id="err" class="err"></div>
+    <div class="table-wrap">
+      <table id="tbl" class="data-tbl hidden"></table>
+    </div>
+  </section>
+
+  <script>
+    const form = document.getElementById('qform');
+    const tbl = document.getElementById('tbl');
+    const err = document.getElementById('err');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      tbl.classList.add('hidden');
+      const q = document.getElementById('q').value.trim();
+      const res = await fetch('/api/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q, limit: 50 }),
+      });
+      if (!res.ok) {
+        err.textContent = '请求失败';
+        return;
+      }
+      const data = await res.json();
+      if (!data.rows || !data.rows.length) {
+        err.textContent = '暂无匹配条目，请先执行采集或更换关键词。';
+        return;
+      }
+      const cols = Object.keys(data.rows[0]);
+      const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
+      const tbody = '<tbody>' + data.rows.map(r => '<tr>' + cols.map(c => cellHtml(c, r)).join('') + '</tr>').join('') + '</tbody>';
+      tbl.innerHTML = thead + tbody;
+      tbl.classList.remove('hidden');
+    });
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function cellHtml(c, r) {
+      if (c === '链接') {
+        const u = r['链接'];
+        return '<td class="col-link"><a href="' + escapeAttr(u) + '" target="_blank" rel="noopener">打开</a></td>';
+      }
+      return '<td>' + escapeHtml(String(r[c] ?? '')) + '</td>';
+    }
+  </script>
+</body>
+</html>

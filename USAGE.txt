@@ -1,0 +1,43 @@
+数据猎手 — 本地运行
+
+1) 安装依赖（建议在 venv 中）:
+   pip install -r requirements.txt
+
+2) 可选：结构化抽取使用 OpenAI 兼容 API
+   export OPENAI_API_KEY=...
+   export OPENAI_BASE_URL=https://api.openai.com/v1
+   export EXTRACT_MODEL=gpt-4o-mini
+   未设置时自动使用规则兜底（无 LLM）。
+
+3) 启动服务:
+   python -m data_hunter
+   或: uvicorn data_hunter.api.app:app --host 0.0.0.0 --port 8765
+
+4) 浏览器打开 http://127.0.0.1:8765/
+   - 首页：一次 Query 表格
+   - /domain/agri-embodied 与 /domain/spatial-intelligence：领域看板 + SSE
+   - GET http://127.0.0.1:8765/api/catalog/provinces — 34 个省级行政区与各省采购网入口（见 provincial_zfcg_catalog.yaml）
+
+5) 站点配置：编辑 data_hunter/sites.yaml；定时调度间隔 env CRAWL_INTERVAL_MINUTES（默认 60，最小 5）。
+   站点之间礼貌间隔：CRAWL_DELAY_SECONDS（默认 1.5）。
+
+6) 手动触发采集: curl -X POST http://127.0.0.1:8765/api/admin/crawl
+
+7) 关键词检索入库（政采网 bxsearch，易触发限速/5xx，见 keyword_search.yaml）:
+   请求参数已与官网常见检索对齐（searchtype=2、timeType=2、近 N 天）；遇 429/5xx/「频繁访问」会自动退避重试。
+   云厂商境外 IP 常被拦，可换国内网络、调大 delay_seconds / retry_backoff_base_seconds，或仅在夜间跑。
+   curl -X POST http://127.0.0.1:8765/api/admin/search-ingest
+   定时任务间隔（分钟，0=关闭）：SEARCH_INGEST_INTERVAL_MINUTES（默认 360）。
+   详情页正文会缓存在 tenders.detail_text，用于预算/资质等字段抽取；bxsearch 超时见 keyword_search.yaml 中 request_timeout_seconds。
+
+7b) 夜间批量（默认开启）：每天按 cron 执行「全站采集 + bxsearch（合并 night.extra_queries，偏重农业/医疗/公安）」
+   - 环境变量：NIGHT_JOB_ENABLED（默认 true，设为 false 可关）
+   - NIGHT_CRON_HOURS 逗号分隔小时，如 "2" 或 "2,5"；NIGHT_CRON_MINUTE（默认 30）
+   - SCHEDULER_TZ 调度时区（默认 Asia/Shanghai，与机器系统时区无关时请显式设置）
+   - 夜间关键词与分页见 keyword_search.yaml 中 night 段
+   - 手动与夜间相同任务：curl -X POST http://127.0.0.1:8765/api/admin/night-run
+   - 若希望「只在夜间检索、白天不跑 bxsearch」，可将 SEARCH_INGEST_INTERVAL_MINUTES=0
+
+8) 可选浏览器 UA：HTTP_USER_AGENT（默认常见桌面 Chrome）。
+
+9) 已内置适配器：ccgp_list、fractal_tender、pumch_notice、generic_list、noop（占位）、bxsearch 入库任务。

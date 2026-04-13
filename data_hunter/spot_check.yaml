@@ -1,0 +1,5 @@
+# 采集验收：政采网「地方公告」详情页 URL 列表。跑 bxsearch/列表入库后，用 GET /api/verify-collection 检查是否已入库。
+# 示例：内蒙古农业大学、含「工业机器人」品目，适合农业具身/智慧农业关键词抽检。
+urls:
+  - url: https://www.ccgp.gov.cn/cggg/dfgg/gkzb/202604/t20260407_26370364.htm
+    note: 农业农村部奶牛养殖工程科研基地专用设备（含吊轨式消杀机器人等），地方公开招标详情页

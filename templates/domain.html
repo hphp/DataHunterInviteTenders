@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ domain.name }} · 数据猎手</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="top">
+    <a href="/" class="back">← 返回</a>
+    <h1>{{ domain.name }}</h1>
+    {% if domain.match_all %}
+    <p class="muted">展示当前库内全部招标记录，无关键词过滤（按入库时间倒序，表格受「条数上限」参数限制）。</p>
+    {% elif domain.keyword_groups %}
+    <p class="muted">匹配规则（组间为「且」，组内为「或」）：{% for g in domain.keyword_groups %}［{{ g | join('、') }}］{% if not loop.last %} 且 {% endif %}{% endfor %}</p>
+    {% else %}
+    <p class="muted">关键词：{{ domain.keywords | join('、') }}</p>
+    {% endif %}
+    <p class="live"><span class="dot"></span> SSE 推送，约每 8 秒轮询新匹配条目</p>
+  </header>
+
+  <section class="card">
+    <h2>匹配列表</h2>
+    <div id="feed" class="feed"></div>
+  </section>
+
+  <section class="card">
+    <h2>结构化表格</h2>
+    <button type="button" id="loadTbl">加载 / 刷新表格</button>
+    <div class="table-wrap">
+      <table id="tbl" class="data-tbl hidden"></table>
+    </div>
+  </section>
+
+  <script>
+    const slug = "{{ slug }}";
+    const feed = document.getElementById('feed');
+    const tbl = document.getElementById('tbl');
+
+    const es = new EventSource('/api/stream/domains/' + encodeURIComponent(slug));
+    es.onmessage = (ev) => {
+      try {
+        const d = JSON.parse(ev.data);
+        const el = document.createElement('div');
+        el.className = 'feed-item';
+        el.innerHTML = '<a href="' + escapeAttr(d.url) + '" target="_blank" rel="noopener">' + escapeHtml(d.title) + '</a>'
+          + '<span class="muted">' + escapeHtml(d.created_at || '') + '</span>';
+        feed.prepend(el);
+      } catch (_) {}
+    };
+    es.onerror = () => { /* 浏览器会重连 */ };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function cellHtml(c, r) {
+      if (c === '链接') {
+        const u = r['链接'];
+        return '<td class="col-link"><a href="' + escapeAttr(u) + '" target="_blank" rel="noopener">打开</a></td>';
+      }
+      return '<td>' + escapeHtml(String(r[c] ?? '')) + '</td>';
+    }
+
+    async function loadTable() {
+      const tableLimit = slug === 'all-tenders' ? 200 : 80;
+      const res = await fetch('/api/domains/' + encodeURIComponent(slug) + '/tenders?limit=' + tableLimit);
+      const data = await res.json();
+      if (!data.rows || !data.rows.length) {
+        tbl.classList.add('hidden');
+        tbl.innerHTML = '';
+        return;
+      }
+      const cols = Object.keys(data.rows[0]);
+      const thead = '<thead><tr>' + cols.map(c => '<th' + (c === '链接' ? ' class="col-link"' : '') + '>' + escapeHtml(c) + '</th>').join('') + '</tr></thead>';
+      const tbody = '<tbody>' + data.rows.map(r => '<tr>' + cols.map(c => cellHtml(c, r)).join('') + '</tr>').join('') + '</tbody>';
+      tbl.innerHTML = thead + tbody;
+      tbl.classList.remove('hidden');
+    }
+    document.getElementById('loadTbl').addEventListener('click', loadTable);
+    loadTable();
+  </script>
+</body>
+</html>

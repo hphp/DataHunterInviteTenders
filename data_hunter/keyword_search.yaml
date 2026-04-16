@@ -2,11 +2,12 @@
 bxsearch:
   enabled: true
   virtual_site_id: ccgp-bxsearch
-  # 与浏览器检索一致：searchtype=2、timeType=2、日期区间 YYYY:MM:DD
+  # searchtype=2 为「搜全文」；timeType=4 为官网「自定义时间」区间（与 start_time/end_time 配合）
+  # days_back 与 end=今天 推算 start，约 90 天即近 3 个月（与检索页「近三个月」一致）
   url:
     searchtype: 2
-    time_type: 2
-    days_back: 7
+    time_type: 4
+    days_back: 90
   max_retries: 5
   retry_backoff_base_seconds: 30
   request_timeout_seconds: 60

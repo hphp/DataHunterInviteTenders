@@ -5,6 +5,9 @@ import argparse
 import itertools
 import json
 import math
+import os
+import signal
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -15,6 +18,16 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent
 DOMAINS_YAML = ROOT / "data_hunter" / "domains.yaml"
+
+# 按用户要求：按 domains.yaml 的具体类型执行，不做大方向合并
+DOMAIN_ORDER = (
+    "agri-embodied",
+    "agri-harvesting",
+    "spatial-intelligence",
+    "hospital-embodied",
+    "police-embodied",
+    "hospital-or-pollutant-transfer",
+)
 
 
 def log(msg: str) -> None:
@@ -43,57 +56,64 @@ def _clean_terms(raw: list) -> list[str]:
     return [str(x).strip() for x in raw if str(x).strip()]
 
 
-def build_themes_from_domains(*, max_combos_per_domain: int) -> tuple[list[str], dict[str, int]]:
+def build_themes_by_domain(
+    *, max_combos_per_domain: int
+) -> tuple[dict[str, dict[str, object]], list[str]]:
+    """按具体 domain 生成检索词，domain 间全局去重，避免 overlap。"""
     if not DOMAINS_YAML.is_file():
         raise RuntimeError(f"missing domains config: {DOMAINS_YAML}")
     with open(DOMAINS_YAML, encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     domains = list(data.get("domains") or [])
+    by_slug = {str(d.get("slug") or ""): d for d in domains}
 
-    out: list[str] = []
-    seen: set[str] = set()
-    per_domain_count: dict[str, int] = {}
+    result: dict[str, dict[str, object]] = {}
+    global_seen: set[str] = set()
 
-    # 农业优先：slug 以 agri- 开头的领域先处理
-    domains = sorted(domains, key=lambda d: (0 if str(d.get("slug", "")).startswith("agri-") else 1))
-
-    for d in domains:
-        slug = str(d.get("slug") or "unknown")
+    for slug in DOMAIN_ORDER:
+        d = by_slug.get(slug)
+        if not d:
+            result[slug] = {"name": slug, "themes": [], "count": 0}
+            continue
         if d.get("match_all"):
-            per_domain_count[slug] = 0
+            result[slug] = {"name": str(d.get("name") or slug), "themes": [], "count": 0}
             continue
 
+        name = str(d.get("name") or slug)
+        themes: list[str] = []
         c = 0
         groups = d.get("keyword_groups")
         if isinstance(groups, list) and groups:
             cleaned_groups = [_clean_terms(g or []) for g in groups]
             cleaned_groups = [g for g in cleaned_groups if g]
-            if cleaned_groups:
-                for combo in itertools.product(*cleaned_groups):
-                    q = " ".join(combo).strip()
-                    if q and q not in seen:
-                        seen.add(q)
-                        out.append(q)
-                        c += 1
-                    if c >= max_combos_per_domain:
-                        break
+            for combo in itertools.product(*cleaned_groups):
+                q = " ".join(combo).strip()
+                if not q or q in global_seen:
+                    continue
+                global_seen.add(q)
+                themes.append(q)
+                c += 1
+                if c >= max_combos_per_domain:
+                    break
         else:
             kws = _clean_terms(d.get("keywords") or [])
             for q in kws:
-                if q not in seen:
-                    seen.add(q)
-                    out.append(q)
-                    c += 1
+                if q in global_seen:
+                    continue
+                global_seen.add(q)
+                themes.append(q)
+                c += 1
                 if c >= max_combos_per_domain:
                     break
-        per_domain_count[slug] = c
-    return out, per_domain_count
+        result[slug] = {"name": name, "themes": themes, "count": len(themes)}
+    return result, [s for s in DOMAIN_ORDER if s in result]
 
 
 def run_batches(
     *,
     base_url: str,
     themes: list[str],
+    label: str,
     scope: str,
     pages: int,
     delay: float,
@@ -102,105 +122,129 @@ def run_batches(
     max_units: int | None,
     dry_run_only: bool,
     skip_crawl: bool,
+    tail_log: bool,
 ) -> int:
-    base_url = base_url.rstrip("/")
-    health = http_json("GET", f"{base_url}/api/health")
-    log(f"服务健康检查通过: ok={health.get('ok')}")
-
-    if not skip_crawl:
-        log("先触发一轮全站采集 /api/admin/crawl ...")
-        crawl_out = http_json("POST", f"{base_url}/api/admin/crawl", {})
-        log(f"全站采集触发完成: {json.dumps(crawl_out, ensure_ascii=False)}")
-    try:
-        status = http_json("GET", f"{base_url}/api/admin/crawler-status")
-        enabled_sites = [
-            s.get("id")
-            for s in list(status.get("sites") or [])
-            if bool(s.get("enabled"))
-        ]
-        # 关键词检索实际写入站点是 ccgp-bxsearch（虚拟站点），这里同时打印全站采集站点清单
-        log(f"本轮全站采集站点: {enabled_sites}")
-        log("本轮关键词检索站点: ['ccgp-bxsearch']")
-    except Exception as e:
-        log(f"读取站点状态失败（不影响执行）: {e}")
-
-    total = len(themes)
-    batches = math.ceil(total / batch_size)
-    log(f"主题总数={total}，批次数={batches}，每批={batch_size}，scope={scope}")
-
-    total_added = 0
-    total_errors = 0
-
-    for i in range(batches):
-        chunk = themes[i * batch_size : (i + 1) * batch_size]
-        payload = {
-            "themes": chunk,
-            "scope": scope,
-            "max_units": max_units,
-            "max_pages_per_query": pages,
-            "delay_seconds": delay,
-            "dry_run": True,
-        }
-        log(f"[{i+1}/{batches}] dry-run 预演开始，chunk={len(chunk)}")
-        dry = http_json("POST", f"{base_url}/api/admin/province-theme-matrix-run", payload, timeout=300)
-        meta = dry.get("meta") or {}
-        log(
-            f"[{i+1}/{batches}] dry-run 完成: query_count={meta.get('query_count')} region_count={meta.get('region_count')}"
+    tail_proc: subprocess.Popen | None = None
+    if tail_log:
+        log_path = ROOT / "logs" / "service.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if not log_path.exists():
+            log_path.touch()
+        log(f"开启服务日志并行输出: tail -f {log_path}")
+        tail_proc = subprocess.Popen(
+            ["tail", "-f", str(log_path)],
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+            preexec_fn=os.setsid,
         )
-        if dry_run_only:
-            continue
 
-        log(f"[{i+1}/{batches}] 正式执行开始（批内分片={inner_chunk_size}）")
-        added = 0
-        err_count = 0
-        inner_chunks = math.ceil(len(chunk) / inner_chunk_size)
-        for k in range(inner_chunks):
-            sub = chunk[k * inner_chunk_size : (k + 1) * inner_chunk_size]
-            sub_payload = {
-                "themes": sub,
+    try:
+        base_url = base_url.rstrip("/")
+        health = http_json("GET", f"{base_url}/api/health")
+        log(f"服务健康检查通过: ok={health.get('ok')}")
+
+        if not skip_crawl:
+            log("先触发一轮全站采集 /api/admin/crawl ...")
+            crawl_out = http_json("POST", f"{base_url}/api/admin/crawl", {})
+            log(f"全站采集触发完成: {json.dumps(crawl_out, ensure_ascii=False)}")
+        try:
+            status = http_json("GET", f"{base_url}/api/admin/crawler-status")
+            enabled_sites = [s.get("id") for s in list(status.get("sites") or []) if bool(s.get("enabled"))]
+            log(f"本轮全站采集站点: {enabled_sites}")
+            log(
+                "本轮关键词检索: 中央 bxsearch（search.ccgp.gov.cn），地区通过 kw 前缀「省名 + 检索词」限定；"
+                "省级分网直连需在 data_hunter/sites.yaml 逐省配置适配器。"
+            )
+            log("本轮关键词检索虚拟站点: ['ccgp-bxsearch']")
+        except Exception as e:
+            log(f"读取站点状态失败（不影响执行）: {e}")
+
+        total = len(themes)
+        batches = math.ceil(total / batch_size) if total else 0
+        log(f"[类型 {label}] 主题数={total}，批次数={batches}，每批={batch_size}，scope={scope}")
+        if not themes:
+            log(f"[类型 {label}] 无检索词，跳过")
+            return 0
+
+        total_added = 0
+        total_errors = 0
+
+        for i in range(batches):
+            chunk = themes[i * batch_size : (i + 1) * batch_size]
+            payload = {
+                "themes": chunk,
                 "scope": scope,
                 "max_units": max_units,
                 "max_pages_per_query": pages,
                 "delay_seconds": delay,
-                "dry_run": False,
+                "dry_run": True,
             }
-            preview = " | ".join(sub[:3])
-            if len(sub) > 3:
-                preview += " | ..."
+            log(f"[{label} {i+1}/{batches}] dry-run 预演开始，chunk={len(chunk)}")
+            dry = http_json("POST", f"{base_url}/api/admin/province-theme-matrix-run", payload, timeout=300)
+            meta = dry.get("meta") or {}
             log(
-                f"[{i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 正在爬词: {preview}"
+                f"[{label} {i+1}/{batches}] dry-run 完成: query_count={meta.get('query_count')} region_count={meta.get('region_count')}"
             )
-            out = http_json(
-                "POST",
-                f"{base_url}/api/admin/province-theme-matrix-run",
-                sub_payload,
-                timeout=1800,
-            )
-            ingest = out.get("ingest") or {}
-            sub_added = int(ingest.get("added") or 0)
-            sub_err = len(list(ingest.get("errors") or []))
-            added += sub_added
-            err_count += sub_err
-            log(
-                f"[{i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 完成: added={sub_added}, errors={sub_err}"
-            )
-        total_added += added
-        total_errors += err_count
-        progress = ((i + 1) / batches) * 100
-        log(
-            f"[{i+1}/{batches}] 执行完成: added={added}, errors={err_count}, 总进度={progress:.1f}%"
-        )
-        if i + 1 < batches:
-            time.sleep(1)
+            if dry_run_only:
+                continue
 
-    log(f"全部批次完成: total_added={total_added}, total_error_items={total_errors}")
-    return 0
+            log(f"[{label} {i+1}/{batches}] 正式执行开始（批内分片={inner_chunk_size}）")
+            added = 0
+            err_count = 0
+            inner_chunks = math.ceil(len(chunk) / inner_chunk_size)
+            for k in range(inner_chunks):
+                sub = chunk[k * inner_chunk_size : (k + 1) * inner_chunk_size]
+                sub_payload = {
+                    "themes": sub,
+                    "scope": scope,
+                    "max_units": max_units,
+                    "max_pages_per_query": pages,
+                    "delay_seconds": delay,
+                    "dry_run": False,
+                }
+                preview = " | ".join(sub[:3]) + (" | ..." if len(sub) > 3 else "")
+                log(f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 正在爬词: {preview}")
+                out = http_json(
+                    "POST",
+                    f"{base_url}/api/admin/province-theme-matrix-run",
+                    sub_payload,
+                    timeout=1800,
+                )
+                ingest = out.get("ingest") or {}
+                sub_added = int(ingest.get("added") or 0)
+                sub_err = len(list(ingest.get("errors") or []))
+                per_query_added = dict(ingest.get("per_query") or {})
+                per_query_parsed = dict(ingest.get("per_query_parsed") or {})
+                added += sub_added
+                err_count += sub_err
+                for qx in sub:
+                    parsed_cnt = int(per_query_parsed.get(qx) or 0)
+                    added_cnt = int(per_query_added.get(qx) or 0)
+                    dup_cnt = max(0, parsed_cnt - added_cnt)
+                    log(
+                        f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 词='{qx}' 检索={parsed_cnt} 去重后新增={added_cnt} 重复/已存在={dup_cnt}"
+                    )
+                log(f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 完成: added={sub_added}, errors={sub_err}")
+            total_added += added
+            total_errors += err_count
+            progress = ((i + 1) / batches) * 100
+            log(f"[{label} {i+1}/{batches}] 执行完成: added={added}, errors={err_count}, 总进度={progress:.1f}%")
+            if i + 1 < batches:
+                time.sleep(1)
+
+        log(f"[类型 {label}] 全部批次完成: total_added={total_added}, total_error_items={total_errors}")
+        return 0
+    finally:
+        if tail_proc and tail_proc.poll() is None:
+            log("停止并行 service.log 输出")
+            try:
+                os.killpg(os.getpgid(tail_proc.pid), signal.SIGTERM)
+            except Exception:
+                tail_proc.terminate()
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(
-        description="从农业开始，按组间AND/组内OR规则执行全国主题组合抓取（带进度日志）"
-    )
+    p = argparse.ArgumentParser(description="按 domains.yaml 的具体类型执行全国关键词矩阵抓取")
     p.add_argument("--base-url", default="http://127.0.0.1:8765")
     p.add_argument("--scope", default="mainland31", choices=["mainland31", "all34"])
     p.add_argument("--pages", type=int, default=1)
@@ -210,29 +254,47 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-units", type=int, default=None)
     p.add_argument("--dry-run-only", action="store_true")
     p.add_argument("--skip-crawl", action="store_true")
+    p.add_argument("--tail-log", action="store_true", help="并行输出 logs/service.log 实时日志")
     p.add_argument("--max-combos-per-domain", type=int, default=5000)
+    p.add_argument(
+        "--domain",
+        default="all",
+        choices=["all", *DOMAIN_ORDER],
+        help="只跑某一个具体类型；all 按 YAML 既定顺序依次执行六类",
+    )
     return p.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    themes, per_domain = build_themes_from_domains(
-        max_combos_per_domain=max(1, args.max_combos_per_domain)
-    )
-    log(f"已按 domains.yaml 生成主题关键词 {len(themes)} 条（农业类型优先）")
-    log(f"各类型生成量: {json.dumps(per_domain, ensure_ascii=False)}")
-    return run_batches(
-        base_url=args.base_url,
-        themes=themes,
-        scope=args.scope,
-        pages=max(1, args.pages),
-        delay=max(0.0, args.delay),
-        batch_size=max(1, args.batch_size),
-        inner_chunk_size=max(1, args.inner_chunk_size),
-        max_units=args.max_units,
-        dry_run_only=args.dry_run_only,
-        skip_crawl=args.skip_crawl,
-    )
+    by_domain, order = build_themes_by_domain(max_combos_per_domain=max(1, args.max_combos_per_domain))
+    total_all = sum(int((by_domain.get(s) or {}).get("count") or 0) for s in order)
+    log(f"已按 domains.yaml 具体类型生成检索词，合计 {total_all} 条（类型间去重、无跨类型拼接）")
+    for slug in order:
+        row = by_domain.get(slug) or {}
+        log(f"  类型 {slug} / {row.get('name', slug)}: {row.get('count', 0)} 条")
+
+    targets = order if args.domain == "all" else [args.domain]
+    for i, slug in enumerate(targets):
+        row = by_domain.get(slug) or {}
+        label = f"{slug}/{row.get('name', slug)}"
+        rc = run_batches(
+            base_url=args.base_url,
+            themes=list(row.get("themes") or []),
+            label=label,
+            scope=args.scope,
+            pages=max(1, args.pages),
+            delay=max(0.0, args.delay),
+            batch_size=max(1, args.batch_size),
+            inner_chunk_size=max(1, args.inner_chunk_size),
+            max_units=args.max_units,
+            dry_run_only=args.dry_run_only,
+            skip_crawl=(args.skip_crawl or i > 0),
+            tail_log=(args.tail_log and i == 0),
+        )
+        if rc != 0:
+            return rc
+    return 0
 
 
 if __name__ == "__main__":

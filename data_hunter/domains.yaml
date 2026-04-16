@@ -9,18 +9,22 @@ domains:
   # 第二组除「机器人/具身」外，增加智能化、物联网、遥感等，避免标题未写「机器人」时被漏掉
   - slug: agri-embodied
     name: 农业具身智能
+    # 全国矩阵检索分区：农业 | 空间智能 | 公安 | 医院（方向间检索词不重叠，见 run_all_themes_from_agri.py）
+    matrix_direction: agri
     keyword_groups:
       - [农业, 农机, 农村, 农田, 三农, 植保, 灌溉, 种业, 畜牧, 水产, 畜禽, 乡村振兴, 农艺, 智慧农业, 数字农业, 设施农业, 高标准农田, 农垦, 合作社, 家庭农场, 农产品, 冷链, 烘干, 秸秆, 粪污, 农机具, 无人农场, 林草, 园艺, 果业, 茶叶, 粮油, 仓储, 温室, 大棚, 节水, 测土, 农技]
       - [具身, 人形, 机器人, 机械臂, 智能装备, 自动化, 无人作业, 自主作业, 采摘机器人, 巡检机器人, 农业机器人, 植保无人机, 无人机, 多旋翼, 机器视觉, 导航, 自主导航, 智能农机, 遥控, 自主行走, 仿生, 末端执行, AGV, 协作机器人, 物联网, 传感器, 遥感, 智能灌溉, 精准农业, 数字化, 人工智能, 深度学习, 边缘计算]
 
   - slug: agri-harvesting
     name: 农业采摘
+    matrix_direction: agri
     keyword_groups:
       - [农业, 农机, 农场, 果园, 园艺, 种植, 温室, 大棚, 果蔬, 林果, 茶园]
       - [采摘, 采收, 采果, 摘果, 采茶, 收获, 分拣, 采摘机器人, 采收机器人, 机械臂, 机器视觉, 自动化, 智能化]
 
   - slug: spatial-intelligence
     name: 空间智能
+    matrix_direction: spatial
     keywords:
       - 空间智能
       - 三维
@@ -31,6 +35,7 @@ domains:
 
   - slug: hospital-embodied
     name: 医院 · 具身智能
+    matrix_direction: hospital
     # 标题常只有「医院+设备/采购」，第二组词在正文；允许先命中第一组再拉 detail 全文做 AND 匹配
     match_fetch_detail_if_group1: true
     # 标题里可能没有「医院」但有医用/诊疗/HIS 等：拉详情后正文常出现采购人（医院）与第二组词
@@ -71,12 +76,14 @@ domains:
 
   - slug: police-embodied
     name: 公安 · 具身智能
+    matrix_direction: police
     keyword_groups:
       - [公安, 警务, 警用, 交警, 派出所, 看守所, 特警, 治安, 监狱, 戒毒, 边检]
       - [具身, 人形, 机器人, 排爆, 巡逻机器人, 无人巡逻, 机械臂, 仿生, 无人机, 无人艇, 智能卡口, 人脸识别, 视频分析, 图像识别, 人工智能, 物联网, 感知, 算法, 自动化, 执法记录仪, 图侦]
 
   - slug: hospital-or-pollutant-transfer
     name: 医院手术室污染物 · 具身智能/机器人转运
+    matrix_direction: hospital
     # 该类公告常在正文出现「手术室/污染物/医废转运」词，开启标题命中后拉详情再匹配
     match_fetch_detail_if_group1: true
     detail_fetch_if_hints:

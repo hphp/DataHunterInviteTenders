@@ -30,7 +30,8 @@ def build_bxsearch_url(
     time_type: int = 2,
     days_back: int = 7,
 ) -> str:
-    """与官网检索页常见参数对齐：searchtype=2、timeType=2、近若干天区间（start/end 为 YYYY:MM:DD）。"""
+    """与官网 bxsearch 对齐：searchtype=2（搜全文）；timeType 与 keyword_search.yaml 一致（如 4=自定义区间）；
+    start_time/end_time 为 YYYY:MM:DD，由 days_back 从今天向前推算。"""
     end = date.today()
     start = end - timedelta(days=max(1, days_back))
 

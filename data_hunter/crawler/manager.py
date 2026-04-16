@@ -180,6 +180,7 @@ class CrawlManager:
             delay = max(0.0, float(override_delay_seconds))
         added_total = 0
         per_query: dict[str, int] = {}
+        per_query_parsed: dict[str, int] = {}
         url_cfg = bx.get("url") or {}
         searchtype = int(url_cfg.get("searchtype", 2))
         time_type = int(url_cfg.get("time_type", 2))
@@ -231,10 +232,26 @@ class CrawlManager:
         async with httpx.AsyncClient(timeout=bx_timeout, headers=headers, follow_redirects=True) as client:
             for q in queries:
                 n = 0
+                parsed_total = 0
+                logger.info(
+                    "bxsearch ingest start: site=%s query=%s pages=%s delay=%.1fs",
+                    vid,
+                    q,
+                    max_pages,
+                    delay,
+                )
                 for page in range(1, max_pages + 1):
+                    logger.info("bxsearch ingest fetching: site=%s query=%s page=%s", vid, q, page)
                     html, err = await fetch_bxsearch_page(client, q, page)
                     if err:
                         errors.append(f"{q[:24]}… p{page}: {err}")
+                        logger.warning(
+                            "bxsearch ingest failed: site=%s query=%s page=%s err=%s",
+                            vid,
+                            q,
+                            page,
+                            err,
+                        )
                     items: list[CrawlItem] = []
                     if html:
                         try:
@@ -242,6 +259,7 @@ class CrawlManager:
                         except Exception as e:
                             logger.warning("bxsearch parse %s p%s: %s", q, page, e)
                             errors.append(f"{q[:24]}… p{page}: parse {e}")
+                    parsed_total += len(items)
                     for it in items:
                         exists = await self.session.scalar(select(TenderRecord.id).where(TenderRecord.url == it.url))
                         if exists is not None:
@@ -258,13 +276,25 @@ class CrawlManager:
                         n += 1
                         added_total += 1
                     await self.session.commit()
+                    logger.info(
+                        "bxsearch ingest page done: site=%s query=%s page=%s parsed=%s added=%s total_added=%s",
+                        vid,
+                        q,
+                        page,
+                        len(items),
+                        n,
+                        added_total,
+                    )
                     if delay > 0:
                         await asyncio.sleep(delay)
                 per_query[q] = n
+                per_query_parsed[q] = parsed_total
+                logger.info("bxsearch ingest query done: site=%s query=%s added=%s", vid, q, n)
         out: dict[str, Any] = {
             "ok": True,
             "added": added_total,
             "per_query": per_query,
+            "per_query_parsed": per_query_parsed,
             "errors": errors[:30],
             "url_profile": {"searchtype": searchtype, "time_type": time_type, "days_back": days_back},
         }

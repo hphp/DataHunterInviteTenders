@@ -27,7 +27,7 @@
 6) 手动触发采集: curl -X POST http://127.0.0.1:8765/api/admin/crawl
 
 7) 关键词检索入库（政采网 bxsearch，易触发限速/5xx，见 keyword_search.yaml）:
-   请求参数已与官网常见检索对齐（searchtype=2、timeType=2、近 N 天）；遇 429/5xx/「频繁访问」会自动退避重试。
+   请求参数与官网 bxsearch 对齐（searchtype=2 搜全文、timeType=4 自定义区间、默认近 3 个月）；遇 429/5xx/「频繁访问」会自动退避重试。区间见 keyword_search.yaml 中 url.days_back。
    云厂商境外 IP 常被拦，可换国内网络、调大 delay_seconds / retry_backoff_base_seconds，或仅在夜间跑。
    curl -X POST http://127.0.0.1:8765/api/admin/search-ingest
    定时任务间隔（分钟，0=关闭）：SEARCH_INGEST_INTERVAL_MINUTES（默认 360）。
@@ -51,6 +51,12 @@
        -H 'Content-Type: application/json' \
        -d '{"themes":["医院 手术室 污染物","具身智能 机器人 转运","农业 采摘"],"scope":"mainland31","max_pages_per_query":1,"delay_seconds":8,"dry_run":false}'
    - 说明：scope=mainland31 仅大陆省级单位；all34 含港澳台（部分无大陆采购门户，可能无结果）
+   - themes 每项应为「单一方向」下的检索串（由 domains.yaml 的 keyword_groups 组合生成），勿把多个方向的词拼成一条，否则 kw 会过长且语义混杂。
+
+7d) 推荐：一键矩阵脚本（按 domains.yaml 的 matrix_direction 分区：农业 / 空间智能 / 公安 / 医院；方向间检索词去重，顺序执行）
+   - 预演：.venv/bin/python run_all_themes_from_agri.py --dry-run-only --skip-crawl
+   - 正式：.venv/bin/python run_all_themes_from_agri.py --batch-size 20 --inner-chunk-size 2 --delay 20
+   - 只跑某一方向：加参数 --direction agri|spatial|police|hospital
 
 8) 可选浏览器 UA：HTTP_USER_AGENT（默认常见桌面 Chrome）。
 

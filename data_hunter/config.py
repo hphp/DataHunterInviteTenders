@@ -50,4 +50,4 @@ USER_AGENT = os.environ.get(
 # 领域匹配：扫描最近 N 条；单次 API 最多深度处理（详情+抽取）条数，避免超时导致页面无表
 DOMAIN_MATCH_SCAN_LIMIT = int(os.environ.get("DOMAIN_MATCH_SCAN_LIMIT", "12000"))
 DOMAIN_TENDER_ENRICH_CAP = int(os.environ.get("DOMAIN_TENDER_ENRICH_CAP", "80"))
-DOMAIN_DETAIL_HYBRID_CAP = int(os.environ.get("DOMAIN_DETAIL_HYBRID_CAP", "120"))
+DOMAIN_DETAIL_HYBRID_CAP = int(os.environ.get("DOMAIN_DETAIL_HYBRID_CAP", "240"))

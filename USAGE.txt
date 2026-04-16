@@ -41,6 +41,22 @@
    - 手动与夜间相同任务：curl -X POST http://127.0.0.1:8765/api/admin/night-run
    - 若希望「只在夜间检索、白天不跑 bxsearch」，可将 SEARCH_INGEST_INTERVAL_MINUTES=0
 
+7c) 地区×主题组合抓取（全国范围按主题排列组合；先 dry-run，再执行）
+   - dry-run 预览（不抓取，只看组合数量）：
+     curl -X POST http://127.0.0.1:8765/api/admin/province-theme-matrix-run \
+       -H 'Content-Type: application/json' \
+       -d '{"themes":["医院 手术室 污染物","具身智能 机器人 转运","农业 采摘"],"scope":"mainland31","dry_run":true}'
+   - 正式执行（写入数据库）：
+     curl -X POST http://127.0.0.1:8765/api/admin/province-theme-matrix-run \
+       -H 'Content-Type: application/json' \
+       -d '{"themes":["医院 手术室 污染物","具身智能 机器人 转运","农业 采摘"],"scope":"mainland31","max_pages_per_query":1,"delay_seconds":8,"dry_run":false}'
+   - 说明：scope=mainland31 仅大陆省级单位；all34 含港澳台（部分无大陆采购门户，可能无结果）
+
 8) 可选浏览器 UA：HTTP_USER_AGENT（默认常见桌面 Chrome）。
 
 9) 已内置适配器：ccgp_list、fractal_tender、pumch_notice、generic_list、noop（占位）、bxsearch 入库任务。
+
+10) 验证采集是否生效（建议每次任务后执行）
+   - 服务/调度状态：curl http://127.0.0.1:8765/api/admin/crawler-status
+   - 入库抽查（按 URL）：curl "http://127.0.0.1:8765/api/verify-collection?url=<详情页URL>"
+   - 主题看板验证：打开 /domain/<slug>，例如 /domain/hospital-or-pollutant-transfer、/domain/agri-harvesting

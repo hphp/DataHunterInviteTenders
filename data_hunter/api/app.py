@@ -9,16 +9,17 @@ from typing import Any
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from data_hunter.catalog_loader import load_provincial_zfcg_catalog
 from data_hunter.config import (
     CRAWL_INTERVAL_MINUTES,
+    DB_PATH,
     DOMAIN_DETAIL_HYBRID_CAP,
     DOMAIN_MATCH_SCAN_LIMIT,
     DOMAIN_TENDER_ENRICH_CAP,
@@ -33,6 +34,7 @@ from data_hunter.crawler.manager import CrawlManager
 from data_hunter.database import SessionLocal, SiteRecord, TenderRecord, get_session, init_db
 from data_hunter.domain_config import (
     load_domains,
+    match_any_hints,
     match_domain_entry,
     match_first_keyword_group,
     tender_match_blob,
@@ -52,6 +54,47 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = ROOT / "static"
 TEMPLATES_DIR = ROOT / "templates"
+
+
+def _province_unit_names(scope: str = "mainland31") -> list[str]:
+    catalog = load_provincial_zfcg_catalog() or {}
+    units = list(catalog.get("units") or [])
+    names: list[str] = []
+    for u in units:
+        name = str(u.get("name") or "").strip()
+        if not name:
+            continue
+        if scope == "all34":
+            names.append(name)
+            continue
+        if not u.get("procurement_portal"):
+            continue
+        names.append(name)
+    return names
+
+
+def _build_region_theme_queries(regions: list[str], themes: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for t in themes:
+        t2 = (t or "").strip()
+        if t2 and t2 not in seen:
+            seen.add(t2)
+            out.append(t2)
+    for r in regions:
+        r2 = (r or "").strip()
+        if not r2:
+            continue
+        for t in themes:
+            t2 = (t or "").strip()
+            if not t2:
+                continue
+            q = f"{r2} {t2}"
+            if q in seen:
+                continue
+            seen.add(q)
+            out.append(q)
+    return out
 
 
 def _scheduler_timezone():
@@ -140,9 +183,61 @@ class SiteCreate(BaseModel):
     enabled: bool = True
 
 
+class ProvinceThemeRunBody(BaseModel):
+    themes: list[str] = Field(..., min_length=1, description="主题词列表，如 ['医院 手术室 污染物','具身智能 机器人 转运']")
+    scope: str = Field("mainland31", description="mainland31=大陆省级单位；all34=含港澳台")
+    max_units: int | None = Field(None, ge=1, le=34, description="仅跑前 N 个地区用于小流量验证")
+    max_pages_per_query: int = Field(1, ge=1, le=5)
+    delay_seconds: float = Field(8.0, ge=0, le=120)
+    dry_run: bool = Field(True, description="true 仅生成组合不执行抓取")
+
+
 @app.get("/api/health")
 async def health():
     return {"ok": True, "time": datetime.now(timezone.utc).isoformat()}
+
+
+@app.get("/api/admin/crawler-status")
+async def admin_crawler_status(request: Request, session: AsyncSession = Depends(db_session)):
+    """后台抓取概况：库内条数、各站点上次列表抓取时间、定时任务配置与下次触发（若调度器已启动）。"""
+    total = await session.scalar(select(func.count()).select_from(TenderRecord)) or 0
+    sites = (await session.execute(select(SiteRecord).order_by(SiteRecord.id))).scalars().all()
+    sched = getattr(request.app.state, "scheduler", None)
+    jobs: dict[str, Any] = {}
+    if sched:
+        for jid in ("crawl", "bxsearch", "night_batch"):
+            job = sched.get_job(jid)
+            if job:
+                nxt = job.next_run_time
+                jobs[jid] = {
+                    "next_run_utc": nxt.isoformat() if nxt else None,
+                    "next_run_local": nxt.strftime("%Y-%m-%d %H:%M:%S %Z") if nxt else None,
+                }
+    return {
+        "ok": True,
+        "db_path": str(DB_PATH),
+        "tenders_total": int(total),
+        "sites": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "enabled": s.enabled,
+                "adapter": s.adapter,
+                "last_fetch_at": s.last_fetch_at.isoformat() if s.last_fetch_at else None,
+            }
+            for s in sites
+        ],
+        "schedule": {
+            "crawl_interval_minutes": CRAWL_INTERVAL_MINUTES,
+            "search_ingest_interval_minutes": SEARCH_INGEST_INTERVAL_MINUTES,
+            "search_ingest_note": "为 0 时仅夜间或手动触发 bxsearch",
+            "night_job_enabled": NIGHT_JOB_ENABLED,
+            "night_cron_hours": NIGHT_CRON_HOURS,
+            "night_cron_minute": NIGHT_CRON_MINUTE,
+            "scheduler_tz": SCHEDULER_TZ,
+        },
+        "scheduler_jobs": jobs,
+    }
 
 
 @app.post("/api/query")
@@ -266,6 +361,21 @@ async def api_domain_tenders(
                 )
                 if match_domain_entry(blob2, d):
                     matched.append(t)
+                continue
+            hints = d.get("detail_fetch_if_hints")
+            if (
+                hybrid
+                and hints
+                and detail_attempts < DOMAIN_DETAIL_HYBRID_CAP
+                and match_any_hints(blob, hints)
+            ):
+                detail_attempts += 1
+                await ensure_tender_detail(t)
+                blob2 = tender_match_blob(
+                    t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
+                )
+                if match_domain_entry(blob2, d):
+                    matched.append(t)
         matched_total_for_meta = len(matched)
         if len(matched) > DOMAIN_TENDER_ENRICH_CAP:
             matched = matched[:DOMAIN_TENDER_ENRICH_CAP]
@@ -323,6 +433,38 @@ async def admin_night_run(session: AsyncSession = Depends(db_session)):
     return {"crawl": crawl_r, "search": search_r}
 
 
+@app.post("/api/admin/province-theme-matrix-run")
+async def admin_province_theme_matrix_run(body: ProvinceThemeRunBody, session: AsyncSession = Depends(db_session)):
+    """按「地区 × 主题词」组合触发 bxsearch 入库，可 dry-run 先验组合规模。"""
+    if body.scope not in ("mainland31", "all34"):
+        raise HTTPException(400, "scope must be mainland31 or all34")
+    regions = _province_unit_names(body.scope)
+    if body.max_units:
+        regions = regions[: body.max_units]
+    themes = [t.strip() for t in body.themes if t and t.strip()]
+    if not themes:
+        raise HTTPException(400, "themes is empty")
+    queries = _build_region_theme_queries(regions, themes)
+    preview = queries[: min(30, len(queries))]
+    meta = {
+        "scope": body.scope,
+        "region_count": len(regions),
+        "theme_count": len(themes),
+        "query_count": len(queries),
+        "preview_queries": preview,
+    }
+    if body.dry_run:
+        return {"ok": True, "dry_run": True, "meta": meta}
+    cm = CrawlManager(session)
+    result = await cm.run_bxsearch_keyword_ingest(
+        night_mode=False,
+        override_queries=queries,
+        override_max_pages=body.max_pages_per_query,
+        override_delay_seconds=body.delay_seconds,
+    )
+    return {"ok": True, "dry_run": False, "meta": meta, "ingest": result}
+
+
 @app.post("/api/sites")
 async def add_site(body: SiteCreate, session: AsyncSession = Depends(db_session)):
     if await session.get(SiteRecord, body.id):
@@ -359,20 +501,25 @@ async def stream_domain(slug: str):
                 for t in reversed(rows):
                     blob = tender_match_blob(t.title, t.summary, t.raw_snippet)
                     ok = match_domain_entry(blob, d)
-                    if (
-                        not ok
-                        and hybrid
-                        and detail_attempts < 30
-                        and match_first_keyword_group(blob, d)
-                    ):
-                        detail_attempts += 1
-                        await ensure_tender_detail(t)
-                        if t.detail_text:
-                            session.add(t)
-                        blob = tender_match_blob(
-                            t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
-                        )
-                        ok = match_domain_entry(blob, d)
+                    if not ok and hybrid and detail_attempts < 50:
+                        if match_first_keyword_group(blob, d):
+                            detail_attempts += 1
+                            await ensure_tender_detail(t)
+                            if t.detail_text:
+                                session.add(t)
+                            blob = tender_match_blob(
+                                t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
+                            )
+                            ok = match_domain_entry(blob, d)
+                        elif match_any_hints(blob, d.get("detail_fetch_if_hints") or []):
+                            detail_attempts += 1
+                            await ensure_tender_detail(t)
+                            if t.detail_text:
+                                session.add(t)
+                            blob = tender_match_blob(
+                                t.title, t.summary, t.raw_snippet, t.detail_text, detail_max=12000
+                            )
+                            ok = match_domain_entry(blob, d)
                     if t.id not in seen and ok:
                         seen.add(t.id)
                         payload = {

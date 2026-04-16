@@ -40,6 +40,14 @@ def match_domain_entry(text: str, domain: dict[str, Any]) -> bool:
     return match_domain(text, list(domain.get("keywords") or []))
 
 
+def match_any_hints(text: str, hints: list[str] | None) -> bool:
+    """标题/摘要中出现任一提示词（用于「正文里才有医院」时的详情预拉取）。"""
+    if not text or not hints:
+        return False
+    t = text.lower()
+    return any(h and str(h).lower() in t for h in hints)
+
+
 def match_first_keyword_group(text: str, domain: dict[str, Any]) -> bool:
     """仅判断 keyword_groups 的第一组是否命中（用于先标题、再拉正文补充匹配）。"""
     groups = domain.get("keyword_groups")

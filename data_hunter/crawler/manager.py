@@ -118,7 +118,14 @@ class CrawlManager:
                 await asyncio.sleep(CRAWL_DELAY_SECONDS)
         return result
 
-    async def run_bxsearch_keyword_ingest(self, *, night_mode: bool = False) -> dict[str, Any]:
+    async def run_bxsearch_keyword_ingest(
+        self,
+        *,
+        night_mode: bool = False,
+        override_queries: list[str] | None = None,
+        override_max_pages: int | None = None,
+        override_delay_seconds: float | None = None,
+    ) -> dict[str, Any]:
         """读取 keyword_search.yaml，对政采网 bxsearch 按关键词分页检索并入库。
         night_mode=True 时合并 bxsearch.queries 与 night.extra_queries，并采用 night 中较大的分页/间隔。"""
         if not KEYWORD_SEARCH_YAML.is_file():
@@ -158,6 +165,19 @@ class CrawlManager:
             queries = merged
             max_pages = max(max_pages, int(night_cfg.get("max_pages_per_query") or max_pages))
             delay = max(delay, float(night_cfg.get("delay_seconds") or delay))
+        if override_queries is not None:
+            seen_q: set[str] = set()
+            cleaned: list[str] = []
+            for q in override_queries:
+                q2 = (q or "").strip()
+                if q2 and q2 not in seen_q:
+                    seen_q.add(q2)
+                    cleaned.append(q2)
+            queries = cleaned
+        if override_max_pages is not None:
+            max_pages = max(1, int(override_max_pages))
+        if override_delay_seconds is not None:
+            delay = max(0.0, float(override_delay_seconds))
         added_total = 0
         per_query: dict[str, int] = {}
         url_cfg = bx.get("url") or {}

@@ -83,7 +83,7 @@
       const hint = document.getElementById('tbl-hint');
       const tableLimit = slug === 'all-tenders' ? 200 : 80;
       try {
-        const res = await fetch('/api/domains/' + encodeURIComponent(slug) + '/tenders?limit=' + tableLimit);
+        const res = await fetch('/api/domains/' + encodeURIComponent(slug) + '/tenders?limit=' + tableLimit + '&fast=1');
         const data = await res.json();
         if (!data.rows || !data.rows.length) {
           tbl.classList.add('hidden');

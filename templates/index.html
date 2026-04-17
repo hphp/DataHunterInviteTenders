@@ -45,7 +45,7 @@
       const res = await fetch('/api/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q, limit: 50 }),
+        body: JSON.stringify({ q, limit: 50, fast: true }),
       });
       if (!res.ok) {
         err.textContent = '请求失败';

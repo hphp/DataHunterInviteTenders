@@ -62,7 +62,14 @@ def _db_url() -> str:
     return f"sqlite+aiosqlite:///{DB_PATH}"
 
 
-engine = create_async_engine(_db_url(), echo=False)
+engine = create_async_engine(
+    _db_url(),
+    echo=False,
+    pool_pre_ping=True,
+    pool_size=20,
+    max_overflow=40,
+    pool_timeout=120,
+)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 

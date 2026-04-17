@@ -48,6 +48,7 @@ USER_AGENT = os.environ.get(
 )
 
 # 领域匹配：扫描最近 N 条；单次 API 最多深度处理（详情+抽取）条数，避免超时导致页面无表
-DOMAIN_MATCH_SCAN_LIMIT = int(os.environ.get("DOMAIN_MATCH_SCAN_LIMIT", "12000"))
-DOMAIN_TENDER_ENRICH_CAP = int(os.environ.get("DOMAIN_TENDER_ENRICH_CAP", "80"))
-DOMAIN_DETAIL_HYBRID_CAP = int(os.environ.get("DOMAIN_DETAIL_HYBRID_CAP", "240"))
+DOMAIN_MATCH_SCAN_LIMIT = int(os.environ.get("DOMAIN_MATCH_SCAN_LIMIT", "20000"))
+DOMAIN_TENDER_ENRICH_CAP = int(os.environ.get("DOMAIN_TENDER_ENRICH_CAP", "200"))
+# 单次领域表格请求内最多拉取详情页次数；过大易超时，过小易漏命中；可配合 hybrid 排序优先试高价值行
+DOMAIN_DETAIL_HYBRID_CAP = int(os.environ.get("DOMAIN_DETAIL_HYBRID_CAP", "160"))

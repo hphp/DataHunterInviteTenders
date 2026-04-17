@@ -48,6 +48,19 @@ def match_any_hints(text: str, hints: list[str] | None) -> bool:
     return any(h and str(h).lower() in t for h in hints)
 
 
+def hybrid_detail_tier(domain: dict[str, Any], tender: Any) -> int:
+    """hybrid 扫描排序用：0=标题/摘要已命中第一组（最值得拉详情），1=hints 命中，2=其余。"""
+    if not bool(domain.get("match_fetch_detail_if_group1")):
+        return 0
+    blob = tender_match_blob(tender.title, tender.summary, tender.raw_snippet)
+    hints = list(domain.get("detail_fetch_if_hints") or [])
+    if match_first_keyword_group(blob, domain):
+        return 0
+    if hints and match_any_hints(blob, hints):
+        return 1
+    return 2
+
+
 def match_first_keyword_group(text: str, domain: dict[str, Any]) -> bool:
     """仅判断 keyword_groups 的第一组是否命中（用于先标题、再拉正文补充匹配）。"""
     groups = domain.get("keyword_groups")

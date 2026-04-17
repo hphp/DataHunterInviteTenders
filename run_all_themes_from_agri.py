@@ -188,12 +188,16 @@ def run_batches(
             if dry_run_only:
                 continue
 
-            log(f"[{label} {i+1}/{batches}] 正式执行开始（批内分片={inner_chunk_size}）")
+            # 用户要求：每次只检索一个词，避免同一子任务并行/合并多个词
+            effective_inner_chunk_size = 1
+            log(f"[{label} {i+1}/{batches}] 正式执行开始（逐词串行，子任务大小={effective_inner_chunk_size}）")
             added = 0
             err_count = 0
-            inner_chunks = math.ceil(len(chunk) / inner_chunk_size)
+            inner_chunks = math.ceil(len(chunk) / effective_inner_chunk_size)
             for k in range(inner_chunks):
-                sub = chunk[k * inner_chunk_size : (k + 1) * inner_chunk_size]
+                sub = chunk[
+                    k * effective_inner_chunk_size : (k + 1) * effective_inner_chunk_size
+                ]
                 sub_payload = {
                     "themes": sub,
                     "scope": scope,
@@ -213,16 +217,20 @@ def run_batches(
                 ingest = out.get("ingest") or {}
                 sub_added = int(ingest.get("added") or 0)
                 sub_err = len(list(ingest.get("errors") or []))
+                site_id = str(ingest.get("site_id") or "ccgp-bxsearch")
                 per_query_added = dict(ingest.get("per_query") or {})
                 per_query_parsed = dict(ingest.get("per_query_parsed") or {})
+                per_query_err = dict(ingest.get("per_query_error_count") or {})
                 added += sub_added
                 err_count += sub_err
                 for qx in sub:
                     parsed_cnt = int(per_query_parsed.get(qx) or 0)
-                    added_cnt = int(per_query_added.get(qx) or 0)
-                    dup_cnt = max(0, parsed_cnt - added_cnt)
+                    new_cnt = int(per_query_added.get(qx) or 0)
+                    existed_cnt = max(0, parsed_cnt - new_cnt)
+                    q_err_cnt = int(per_query_err.get(qx) or 0)
                     log(
-                        f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 词='{qx}' 检索={parsed_cnt} 去重后新增={added_cnt} 重复/已存在={dup_cnt}"
+                        f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 网站={site_id} 词='{qx}' "
+                        f"检索结果={parsed_cnt} 已入库={existed_cnt} 新入库={new_cnt} 错误页={q_err_cnt}"
                     )
                 log(f"[{label} {i+1}/{batches}] [子任务 {k+1}/{inner_chunks}] 完成: added={sub_added}, errors={sub_err}")
             total_added += added
